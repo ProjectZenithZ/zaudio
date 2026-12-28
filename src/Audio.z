@@ -1,0 +1,194 @@
+package zaudio;
+
+import std.buffers.Float32Buffer;
+import { AudioClip, encodeWavPcm16 } from zfft;
+
+@library("zaudio_wasm")
+export native Void zaudio_pick_and_decode(String accept);
+
+@library("zaudio_wasm")
+export native Int zaudio_poll_decoded_frames();
+
+@library("zaudio_wasm")
+export native Void zaudio_copy_decoded_pcm(Int dstPtr, Int numFloats);
+
+@library("zaudio_wasm")
+export native Void zaudio_mixer_load_track(Int trackIdx, Int pcmPtr, Int numFrames, Int sampleRate);
+
+@library("zaudio_wasm")
+export native Void zaudio_mixer_set_playing(Int playing);
+
+@library("zaudio_wasm")
+export native Void zaudio_mixer_seek(Float seconds);
+
+@library("zaudio_wasm")
+export native Void zaudio_mixer_set_track(Int trackIdx, Int muted, Int solo, Int volumePct);
+
+@library("zaudio_wasm")
+export native Void zaudio_mixer_set_master_volume(Int volumePct);
+
+@library("zaudio_wasm")
+export native Float zaudio_mixer_current_time();
+
+@library("zaudio_wasm")
+export native Int zaudio_mixer_is_playing();
+
+@library("zaudio_wasm")
+export native Int zaudio_mixer_get_master_volume();
+
+@library("zaudio_wasm")
+export native Int zaudio_mixer_get_track_volume(Int idx);
+
+@library("zaudio_wasm")
+export native Int zaudio_mixer_get_track_muted(Int idx);
+
+@library("zaudio_wasm")
+export native Int zaudio_mixer_get_track_solo(Int idx);
+
+@library("zaudio_wasm")
+export native Void zaudio_overlap_add_stereo(Int accPtr, Int weightPtr, Int srcPtr, Int startFrame, Int copyFrames, Int segLen, Int overlap, Int isFirst, Int isLast, Int accumWeight);
+
+@library("zaudio_wasm")
+export native Void zaudio_normalize_stereo(Int accPtr, Int weightPtr, Int totalFrames);
+
+@library("zaudio_wasm")
+export native Void zaudio_deinterleave_stereo(Int dstPtr, Int srcPtr, Int startFrame, Int copyFrames, Int segLen);
+
+/// Cross-platform audio decoder (Web Audio API on WASM; native stubs for CoreAudio/AAudio).
+export struct AudioDecoder {
+	static Void pickAndDecode(String accept) {
+		zaudio_pick_and_decode(accept);
+	}
+
+	static Int pollDecodedFrames() => zaudio_poll_decoded_frames();
+
+	static Float32Buffer takeDecodedPcm(Int numFrames) {
+		Float32Buffer buf = Float32Buffer.zeroed(numFrames * 2);
+		zaudio_copy_decoded_pcm(buf.asPtr(), numFrames * 2);
+		return buf;
+	}
+
+	static ByteBuffer encodeWav16(Float32Buffer stereoSamples, Int sampleRate) {
+		AudioClip clip = AudioClip(
+			sampleRate: sampleRate,
+			channels: 2,
+			samples: stereoSamples,
+			frames: stereoSamples.len() >> 1,
+		);
+		return encodeWavPcm16(clip);
+	}
+}
+
+/// Synced multi-track audio mixer (Web Audio API on WASM).
+export struct AudioMixer {
+	static Void loadTrack(Int trackIdx, Float32Buffer stereoPcm, Int sampleRate) {
+		zaudio_mixer_load_track(
+			trackIdx: trackIdx,
+			pcmPtr: stereoPcm.asPtr(),
+			numFrames: stereoPcm.len() >> 1,
+			sampleRate: sampleRate,
+		);
+	}
+
+	static Void play() { zaudio_mixer_set_playing(1); }
+	static Void pause() { zaudio_mixer_set_playing(0); }
+	static Void seek(Float seconds) { zaudio_mixer_seek(seconds); }
+	static Void setTrack(Int trackIdx, Boolean muted, Boolean solo, Int volumePct) {
+		zaudio_mixer_set_track(
+			trackIdx: trackIdx,
+			muted: muted ? 1 : 0,
+			solo: solo ? 1 : 0,
+			volumePct: volumePct,
+		);
+	}
+	static Void setMasterVolume(Int volumePct) { zaudio_mixer_set_master_volume(volumePct); }
+	static Float currentTimeSec() => zaudio_mixer_current_time();
+	static Boolean isPlaying() => zaudio_mixer_is_playing() != 0;
+	static Int masterVolume() => zaudio_mixer_get_master_volume();
+	static Int trackVolume(Int idx) => zaudio_mixer_get_track_volume(idx);
+	static Boolean trackMuted(Int idx) => zaudio_mixer_get_track_muted(idx) != 0;
+	static Boolean trackSolo(Int idx) => zaudio_mixer_get_track_solo(idx) != 0;
+}
+
+/// Pure-Z waveform peak extraction + overlap-add DSP helpers.
+export struct Waveform {
+	/// Compute `numBars` normalized peak amplitudes in [0, 1] from interleaved stereo PCM.
+	static Float32Buffer computePeaks(Float32Buffer stereoPcm, Int numBars) {
+		Float32Buffer peaks = Float32Buffer.zeroed(numBars);
+		Int totalFrames = stereoPcm.len() >> 1;
+		if (totalFrames <= 0 || numBars <= 0) {
+			return peaks;
+		}
+		Int blockFrames = 0;
+		while ((blockFrames + 1) * numBars <= totalFrames) {
+			blockFrames = blockFrames + 1;
+		}
+		if (blockFrames < 1) {
+			blockFrames = 1;
+		}
+		Int stride = blockFrames >> 3;
+		if (stride < 1) {
+			stride = 1;
+		}
+		Float maxP = 0.001;
+		for (Int b = 0; b < numBars; b = b + 1) {
+			Int start = b * blockFrames;
+			Int end = start + blockFrames;
+			if (end > totalFrames) {
+				end = totalFrames;
+			}
+			Float p = 0.0;
+			for (Int i = start; i < end; i = i + stride) {
+				Float v = stereoPcm.get(i * 2);
+				if (v < 0.0) {
+					v = -v;
+				}
+				if (v > p) {
+					p = v;
+				}
+			}
+			peaks = peaks.set(b, p);
+			if (p > maxP) {
+				maxP = p;
+			}
+		}
+		Float inv = 1.0 / maxP;
+		for (Int b = 0; b < numBars; b = b + 1) {
+			peaks = peaks.set(b, peaks.get(b) * inv);
+		}
+		return peaks;
+	}
+
+	static Void overlapAddStereo(Float32Buffer acc, Float32Buffer weight, Float32Buffer src, Int startFrame, Int copyFrames, Int segLen, Int overlap, Boolean isFirst, Boolean isLast, Boolean accumWeight) {
+		zaudio_overlap_add_stereo(
+			accPtr: acc.asPtr(),
+			weightPtr: weight.asPtr(),
+			srcPtr: src.asPtr(),
+			startFrame: startFrame,
+			copyFrames: copyFrames,
+			segLen: segLen,
+			overlap: overlap,
+			isFirst: isFirst ? 1 : 0,
+			isLast: isLast ? 1 : 0,
+			accumWeight: accumWeight ? 1 : 0,
+		);
+	}
+
+	static Void normalizeStereo(Float32Buffer acc, Float32Buffer weight, Int totalFrames) {
+		zaudio_normalize_stereo(
+			accPtr: acc.asPtr(),
+			weightPtr: weight.asPtr(),
+			totalFrames: totalFrames,
+		);
+	}
+
+	static Void deinterleaveStereo(Float32Buffer dstPlanar, Float32Buffer srcInterleaved, Int startFrame, Int copyFrames, Int segLen) {
+		zaudio_deinterleave_stereo(
+			dstPtr: dstPlanar.asPtr(),
+			srcPtr: srcInterleaved.asPtr(),
+			startFrame: startFrame,
+			copyFrames: copyFrames,
+			segLen: segLen,
+		);
+	}
+}

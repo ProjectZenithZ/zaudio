@@ -1,0 +1,23 @@
+{
+  "name": "zaudio",
+  "version": "0.1.0",
+  "src": "src",
+  "entry": "zaudio",
+  "platforms": ["macos", "linux", "windows", "android", "wasm"],
+  "targets": {
+    "wasm": {
+      "cSources": ["native/wasm/zaudio_wasm.c"],
+      "webInitJs": "native/wasm/zaudio_init.js"
+    }
+  },
+  "dependencies": {
+    "std": "../zstd",
+    "zfft": "../zfft"
+  },
+  "commands": {
+    "check": {
+      "description": "Type-check zaudio sources",
+      "exec": "z check z-package.json"
+    }
+  }
+}

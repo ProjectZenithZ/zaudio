@@ -54,6 +54,9 @@ export native Void zaudio_normalize_stereo(Int accPtr, Int weightPtr, Int totalF
 @library("zaudio_wasm")
 export native Void zaudio_deinterleave_stereo(Int dstPtr, Int srcPtr, Int startFrame, Int copyFrames, Int segLen);
 
+@library("zaudio_wasm")
+export native Void zaudio_copy_f32_inplace(Int dstPtr, Int srcPtr, Int count);
+
 /// Cross-platform audio decoder (Web Audio API on WASM; native stubs for CoreAudio/AAudio).
 export struct AudioDecoder {
 	static Void pickAndDecode(String accept) {
@@ -179,6 +182,17 @@ export struct Waveform {
 			accPtr: acc.asPtr(),
 			weightPtr: weight.asPtr(),
 			totalFrames: totalFrames,
+		);
+	}
+
+	static Void copyInPlace(Float32Buffer dst, Float32Buffer src) {
+		Int n = dst.len() < src.len()
+			? dst.len()
+			: src.len();
+		zaudio_copy_f32_inplace(
+			dstPtr: dst.asPtr(),
+			srcPtr: src.asPtr(),
+			count: n,
 		);
 	}
 

@@ -1,5 +1,6 @@
 #include <stdint.h>
 #include <stddef.h>
+#include <string.h>
 
 void zaudio_overlap_add_stereo(int64_t accPtr, int64_t weightPtr, int64_t srcPtr, int64_t startFrame, int64_t copyFrames, int64_t segLen, int64_t overlap, int64_t isFirst, int64_t isLast, int64_t accumWeight) {
     if (!accPtr || !weightPtr || !srcPtr || copyFrames <= 0) return;
@@ -40,6 +41,11 @@ void zaudio_deinterleave_stereo(int64_t dstPtr, int64_t srcPtr, int64_t startFra
         dst[i] = src[i * 2];
         dst[segLen + i] = src[i * 2 + 1];
     }
+}
+
+void zaudio_copy_f32_inplace(int64_t dstPtr, int64_t srcPtr, int64_t count) {
+    if (!dstPtr || !srcPtr || count <= 0) return;
+    memcpy((void *)(uintptr_t)dstPtr, (const void *)(uintptr_t)srcPtr, (size_t)count * sizeof(float));
 }
 
 #ifdef __EMSCRIPTEN__

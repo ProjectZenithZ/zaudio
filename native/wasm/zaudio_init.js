@@ -38,7 +38,9 @@
       const ctx = ensureCtx();
       if (ctx.state === 'suspended') ctx.resume();
       playOffsetSec = offsetSec;
-      playStartCtxTime = ctx.currentTime;
+      const startAt = ctx.currentTime + 0.02;
+      playStartCtxTime = startAt;
+      let primarySrc = null;
       for (let i = 0; i < tracks.length; i++) {
         if (!tracks[i]) continue;
         const src = ctx.createBufferSource();
@@ -46,9 +48,20 @@
         const gain = ctx.createGain();
         src.connect(gain);
         gain.connect(ctx.destination);
-        src.start(0, offsetSec);
+        src.start(startAt, offsetSec);
         activeSources[i] = src;
         activeGains[i] = gain;
+        if (!primarySrc) primarySrc = src;
+      }
+      if (primarySrc) {
+        primarySrc.onended = () => {
+          if (playing && activeSources.includes(primarySrc)) {
+            playing = false;
+            playOffsetSec = 0;
+            activeSources = [];
+            activeGains = [];
+          }
+        };
       }
       applyGains();
       playing = true;

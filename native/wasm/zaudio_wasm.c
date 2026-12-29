@@ -45,7 +45,15 @@ void zaudio_deinterleave_stereo(int64_t dstPtr, int64_t srcPtr, int64_t startFra
 
 void zaudio_copy_f32_inplace(int64_t dstPtr, int64_t srcPtr, int64_t count) {
     if (!dstPtr || !srcPtr || count <= 0) return;
-    memcpy((void *)(uintptr_t)dstPtr, (const void *)(uintptr_t)srcPtr, (size_t)count * sizeof(float));
+    float *dst = (float *)(uintptr_t)dstPtr;
+    const float *src = (const float *)(uintptr_t)srcPtr;
+    if (count > 1) {
+        memcpy(dst + 1, src + 1, (size_t)(count - 1) * sizeof(float));
+    }
+    /* Release fence ensures payload writes are visible before sequence/header slot 0 is published. */
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    dst[0] = src[0];
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
 }
 
 #ifdef __EMSCRIPTEN__

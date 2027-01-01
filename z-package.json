@@ -1,6 +1,7 @@
 {
   "name": "zaudio",
   "version": "0.1.0",
+  "description": "Cross-platform audio decoding, synced multi-track playback and mixing, and stereo waveform DSP helpers.",
   "src": "src",
   "entry": "zaudio",
   "platforms": [

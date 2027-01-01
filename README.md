@@ -29,3 +29,9 @@ On WASM, `zaudio` uses the Web Audio API via [`native/wasm/zaudio_init.js`](nati
 ```bash
 z check z-package.json
 ```
+
+## Installation
+
+```bash
+z add zenith:zaudio
+```

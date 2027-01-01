@@ -3,16 +3,24 @@
   "version": "0.1.0",
   "src": "src",
   "entry": "zaudio",
-  "platforms": ["macos", "linux", "windows", "android", "wasm"],
+  "platforms": [
+    "macos",
+    "linux",
+    "windows",
+    "android",
+    "wasm"
+  ],
   "targets": {
     "wasm": {
-      "cSources": ["native/wasm/zaudio_wasm.c"],
+      "cSources": [
+        "native/wasm/zaudio_wasm.c"
+      ],
       "webInitJs": "native/wasm/zaudio_init.js"
     }
   },
   "dependencies": {
-    "std": "../zstd",
-    "zfft": "../zfft"
+    "zenith:std": "0.1.0",
+    "zenith:zfft": "0.1.0"
   },
   "commands": {
     "check": {

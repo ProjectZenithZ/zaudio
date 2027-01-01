@@ -19,7 +19,7 @@
     }
   },
   "dependencies": {
-    "zenith:std": "0.1.0",
+    "zenith:std": "0.1.1",
     "zenith:zfft": "0.1.0"
   },
   "commands": {
